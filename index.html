@@ -5,15 +5,16 @@
 <title>Prozentrechen-Trainer</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f1f5fb;color:#192a43;font:17px/1.5 system-ui,sans-serif}.wrap{max-width:860px;margin:auto}header{padding:42px 20px 60px;background:#213459;color:white}h1{font-size:clamp(2rem,7vw,3.8rem);line-height:1.04;letter-spacing:-.05em;margin:0}header p{margin:10px 0 0;color:#e0e9fa}main{padding:0 16px 30px;margin-top:-24px}nav,section,details{background:white;border:1px solid #dce5f2;border-radius:16px}nav{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px}section{margin-top:14px;padding:clamp(16px,4vw,32px)}button,input,select{font:inherit}button{border:0;border-radius:8px;padding:9px 13px;background:#e6edf9;color:#233c6f;font-weight:700;cursor:pointer}button[aria-pressed=true],button.primary{background:#304d89;color:white}button:disabled{opacity:.55;cursor:default}:focus-visible{outline:3px solid #a55122;outline-offset:3px}input,select{border:1px solid #71829f;border-radius:8px;padding:7px;background:white;color:inherit;max-width:100%}input{width:7rem}label{font-weight:650}h2{font-size:clamp(1.45rem,5vw,2.1rem);line-height:1.2;margin:16px 0 8px}p{margin:8px 0 14px}.row,.actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.next{margin-left:auto}.feedback{margin:12px 0;padding:10px 12px;background:#fff0d6;border-radius:8px}.feedback.ok{background:#dff5e8;color:#135133}.feedback:empty{display:none}.actions{margin-top:16px}details{margin-top:14px;padding:12px 16px}summary{cursor:pointer;font-weight:700}@media(max-width:550px){nav{grid-template-columns:1fr}nav button{text-align:left}.next{margin-left:0}}
-</style>
+[hidden]{display:none!important}.settings{justify-content:space-between}.choices{border:0;padding:0;margin:0;min-width:0}.choices legend{font-weight:650;margin-bottom:6px}.choices label{display:flex;align-items:center;gap:10px;width:min(100%,16rem);padding:8px 12px;margin:6px 0;background:#eef3fc;border:1px solid #dce5f2;border-radius:8px;cursor:pointer}.choices label:has(input:checked){border-color:#304d89;background:#e1e9fa}.choices input{width:1.15rem;height:1.15rem;margin:0;accent-color:#304d89}</style>
 <header><div class="wrap"><h1>Prozentrechen-Trainer</h1><p>Drei Level für Prozentrechnen im Kopf.</p></div></header>
 <main><div class="wrap">
 <nav aria-label="Level"><button data-level="0" aria-pressed="true">1 · Prozentwert</button><button data-level="1" aria-pressed="false">2 · Grundwert</button><button data-level="2" aria-pressed="false">3 · Prozentsatz</button></nav>
 <section aria-labelledby="question">
-<div id="score"></div>
+<div class="row settings"><div class="row"><label for="answer-mode">Antwortmodus</label><select id="answer-mode"><option value="write">Ohne Antwortmöglichkeiten</option><option value="choose">Mit Antwortmöglichkeiten</option></select></div><div id="score"></div></div>
 <h2 id="question"></h2>
 <form id="answer">
-<div class="row"><label for="number" id="answer-label">Ergebnis</label><input id="number" inputmode="numeric" autocomplete="off"><span id="unit"></span></div>
+<div class="row" id="written-answer"><label for="number" id="answer-label">Ergebnis</label><input id="number" inputmode="numeric" autocomplete="off"><span id="unit"></span></div>
+<fieldset class="choices" id="choice-answer" hidden><legend>Wähle eine Antwort</legend><div id="choices"></div></fieldset>
 <div class="feedback" id="feedback" role="status"></div>
 <div class="actions"><button class="primary" id="check">Prüfen</button><button type="button" id="hint">Tipp</button><button type="button" id="solution">Lösung</button><button type="button" id="next" class="next">Nächste Aufgabe</button></div>
 </form>
@@ -34,27 +35,50 @@ const all={
   fraction:{20:[20,40,60],25:[20,40,60,80],50:[20,30,40,60,80],75:[20,40,60]},
   ten:{10:[20,30,40,50,80],30:[20,30,40,50,80],40:[20,30,50,80]},
   split:{15:[20,40,60,80]},
-  scale:{6:[50,200],12:[50,200],16:[50,200]}
 };
-const allowed=[['fraction','ten','split'],['fraction','ten'],['fraction','ten','scale']];
+const allowed=[['fraction','ten','split'],['fraction','ten'],['fraction']];
 const pools=allowed.map(keys=>keys.flatMap(key=>Object.entries(all[key]).flatMap(([rate,values])=>values.map(whole=>{
   const percent=Number(rate);
   return {key,whole,percent,part:whole*percent/100};
 }))));
+function exercise(key,whole,percent){
+  return {key,whole,percent,part:whole*percent/100};
+}
+pools[2]=[
+  ...pools[2],
+  ...[20,30,40,50,80].map(whole=>exercise('ten',whole,10)),
+  ...[10,20,30,40,60,70,80,90].map(percent=>exercise('hundred',100,percent))
+];
+const later=[
+  [...[40,60,80].map(whole=>exercise('split',whole,35)), ...[40,80].map(whole=>exercise('split',whole,45))],
+  [...[40,60,80].map(whole=>exercise('five',whole,5)), ...[60,80,120].map(whole=>exercise('five',whole,15))],
+  [exercise('ten',40,30),exercise('ten',50,40),exercise('ten',30,60),exercise('ten',20,70)]
+];
 const states=allowed.map(()=>({bag:[],score:0,last:null}));
 let level=0,task,done;
 function state(){return states[level];}
+function shuffle(items){
+  const result=[...items];
+  for(let i=result.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [result[i],result[j]]=[result[j],result[i]];
+  }
+  return result;
+}
 function pick(){
   const s=state();
   if(!s.bag.length){
-    s.bag=[...pools[level]];
-    for(let i=s.bag.length-1;i>0;i--){
-      const j=Math.floor(Math.random()*(i+1));
-      [s.bag[i],s.bag[j]]=[s.bag[j],s.bag[i]];
+    const base=pools[level];
+    if(!s.last){
+      const first=base.find(q=>q.percent===50&&q.whole===40);
+      const starters=shuffle(base.filter(q=>q!==first&&[10,20,25,50].includes(q.percent))).slice(0,4);
+      const extra=shuffle(later[level]);
+      const rest=base.filter(q=>q!==first&&!starters.includes(q));
+      s.bag=[first,...starters,extra[0],...shuffle([...rest,...extra.slice(1)])].reverse();
+    } else {
+      s.bag=shuffle([...base,...later[level]]);
+      if(s.bag.at(-1)===s.last) s.bag.unshift(s.bag.pop());
     }
-    const first=s.bag.find(q=>q.percent===50&&q.whole===40);
-    if(!s.last&&first) s.bag.push(s.bag.splice(s.bag.indexOf(first),1)[0]);
-    else if(s.bag.at(-1)===s.last) s.bag.unshift(s.bag.pop());
   }
   s.last=s.bag.pop();
   return s.last;
@@ -74,17 +98,47 @@ function method({key,whole:g,part:w,percent:p}){
     return ['Zähle, wie oft 10 % in den Teil passen.','Teile den Grundwert durch 10. Wie oft passt dieses Ergebnis in den Prozentwert?','10 % sind '+g+' ÷ 10 = '+tenth+'. '+w+' ÷ '+tenth+' = '+step+'. '+step+' · 10 % = '+p+' %.'];
   }
   if(key==='split'){
-    return ['Zerlegen','Berechne zuerst 10 %. Die Hälfte davon sind 5 %. Addiere beides.',
-      '10 % sind '+g/10+'. 5 % sind '+g/20+'. Zusammen sind das '+w+'.'];
+    const [main,other,subtract]={15:[10,5,false],35:[25,10,false],45:[50,5,true]}[p];
+    const how={5:'Halbiere 10 %.',10:'Teile das Ganze durch 10.',25:'Viertle das Ganze.',50:'Halbiere das Ganze.'};
+    const first=g*main/100,second=g*other/100,sign=subtract?' − ':' + ';
+    return ['Zerlegen',p+' % = '+main+' %'+sign+other+' %. '+how[main]+' '+how[other],
+      main+' % sind '+first+', '+other+' % sind '+second+'. '+first+sign+second+' = '+w+'.'];
   }
-  const op=g<100?'·':'÷',factor=g<100?100/g:g/100;
-  return ['Bringe den Anteil auf den Nenner 100.','Was musst du mit Zähler und Nenner machen, damit unten 100 steht?',w+'/'+g+' wird zu '+p+'/100. Zähler und Nenner jeweils '+op+' '+factor+'. Das sind '+p+' %.'];
+  if(key==='five'){
+    const times=p/5, five=g/20;
+    return ['Über 5 %','Rechne zuerst auf 5 %. Verdopple dann, um 10 % zu erhalten.','5 % sind '+(times===1?five:w+' ÷ '+times+' = '+five)+'. 10 % sind '+five+' · 2 = '+g/10+'. 100 % sind '+g/10+' · 10 = '+g+'.'];
+  }
+  return ['Lies den Anteil von 100 ab.','Prozent bedeutet „von 100“. Wie viele von 100 sind es hier?',w+' von 100 sind '+p+' %.'];
 }
 function feedback(message,ok=false){
   $('feedback').textContent=message;
   $('feedback').classList.toggle('ok',ok);
 }
 function score(){ $('score').textContent=state().score+' selbst gelöst'; }
+function correctAnswer(){return [task.part,task.whole,task.percent][level];}
+function answerOptions(){
+  const {whole,part,percent}=task;
+  const answer=correctAnswer();
+  const candidates=[
+    [whole/10,whole/2,percent,answer+5,answer-5],
+    [part*2,part*4,part*10,whole+10,whole-10],
+    [10,20,25,30,40,50,60,70,75,80,90]
+  ][level];
+  const valid=[...new Set(candidates)].filter(n=>Number.isInteger(n)&&n>0&&n!==answer
+    && (level!==0||n<=whole) && (level!==1||n>part));
+  for(let offset=1;valid.length<3;offset++){
+    const n=level===0?answer-offset:answer+offset;
+    if(n>0&&!valid.includes(n)) valid.push(n);
+    if(level===0&&valid.length<3&&answer+offset<=whole&&!valid.includes(answer+offset)) valid.push(answer+offset);
+  }
+  valid.sort((a,b)=>Math.abs(a-answer)-Math.abs(b-answer));
+  return shuffle([answer,...valid.slice(0,3)]);
+}
+function showAnswerMode(){
+  const choose=$('answer-mode').value==='choose';
+  $('written-answer').hidden=choose;
+  $('choice-answer').hidden=!choose;
+}
 function draw(){
   task=pick();done=false;
   const {whole:g,part:w,percent:p}=task;
@@ -93,6 +147,10 @@ function draw(){
   $('answer-label').textContent=['Prozentwert','Grundwert','Prozentsatz'][level];
   $('unit').textContent=level===2?'%':'';
   $('number').value='';
+  const suffix=level===2?' %':'';
+  $('choices').innerHTML=answerOptions().map(n=>'<label><input type="radio" name="choice" value="'+n+'"><span>'+n+suffix+'</span></label>').join('');
+  $('choice-answer').disabled=false;
+  showAnswerMode();
   $('number').readOnly=false;
   $('check').disabled=false;
   score();
@@ -101,16 +159,19 @@ function draw(){
 function finish(){
   done=true;
   $('number').readOnly=true;
+  $('choice-answer').disabled=true;
   $('check').disabled=true;
   $('next').focus();
 }
 $('answer').onsubmit=event=>{
   event.preventDefault();
   if(done)return;
-  let raw=$('number').value.trim();
+  const choose=$('answer-mode').value==='choose';
+  let raw=choose?($('choices').querySelector('input:checked')?.value??''):$('number').value.trim();
+  if(choose&&!raw)return feedback('Wähle eine Antwort aus.');
   if(level===2) raw=raw.replace(/\s*%$/,'');
   if(!/^\d+$/.test(raw))return feedback('Gib das Ergebnis als ganze Zahl ein.');
-  if(Number(raw)!==[task.part,task.whole,task.percent][level])return feedback('Versuch es noch einmal. '+method(task)[1]);
+  if(Number(raw)!==correctAnswer())return feedback('Versuch es noch einmal. '+method(task)[1]);
   state().score++;
   score();
   feedback('Richtig! '+method(task)[2],true);
@@ -118,7 +179,8 @@ $('answer').onsubmit=event=>{
 };
 $('hint').onclick=()=>{if(!done)feedback(method(task)[1]);};
 $('solution').onclick=()=>{if(!done){feedback('Lösung: '+method(task)[2]);finish();}};
-$('next').onclick=()=>{draw();$('number').focus();};
+$('answer-mode').onchange=()=>{showAnswerMode();if(!done)feedback('');};
+$('next').onclick=()=>{draw();const field=$('written-answer').hidden?$('choices').querySelector('input'):$('number');field.focus();};
 buttons.forEach(button=>button.onclick=()=>{
   const selected=Number(button.dataset.level);
   if(selected===level)return;
